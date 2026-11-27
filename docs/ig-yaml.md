@@ -125,7 +125,7 @@ Defaults:
 
 ```yaml
 tests: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/test_*.py", "**/*_test.py",
-        "**/conftest.py", "**/tests.rs", "**/tests/**/*.rs", "**/*_test.go"]
+        "**/conftest.py", "**/tests.rs", "**/tests/**/*.rs", "**/tests/**/*.sql", "**/*_test.go"]
 testCalls: [describe, it, test]
 ```
 

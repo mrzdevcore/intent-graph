@@ -73,7 +73,9 @@ impl Db<'_> {
                 }
             } else if a.eat("CHANGE") {
                 a.eat("COLUMN");
+                // Databricks' `CHANGE COLUMN c COMMENT '…'` keeps the column as it is.
                 if let Some(old) = a.ident()
+                    && !a.at("COMMENT")
                     && let Some(col) = column(a.rest(), self.src, &mut self.hints)
                 {
                     let new = col.name.clone();
@@ -110,7 +112,7 @@ impl Db<'_> {
             }
             return;
         }
-        a.eat("COLUMN");
+        let _ = a.eat("COLUMN") || a.eat("COLUMNS");
         let if_not = a.eat_all(&["IF", "NOT", "EXISTS"]);
         let defs = match a.group() {
             Some(g) => commas(g),
@@ -149,22 +151,30 @@ impl Db<'_> {
         if a.at("INDEX") || a.at("KEY") {
             return;
         }
-        a.eat("COLUMN");
+        let _ = a.eat("COLUMN") || a.eat("COLUMNS");
         let if_exists = a.eat_all(&["IF", "EXISTS"]);
-        let Some(name) = a.ident() else { return };
-        match col_at(&self.tables[at], &name) {
-            Some(i) => {
-                self.tables[at].columns.remove(i);
-                self.unreference(&table, Some(&name));
-                self.named.retain(|n| {
-                    !(same(&n.table, &table) && con_cols(&n.con).iter().any(|c| same(c, &name)))
-                });
+        let names: Vec<String> = match a.group() {
+            Some(g) => commas(g)
+                .into_iter()
+                .filter_map(|t| Cur::new(t).ident())
+                .collect(),
+            None => a.ident().into_iter().collect(),
+        };
+        for name in names {
+            match col_at(&self.tables[at], &name) {
+                Some(i) => {
+                    self.tables[at].columns.remove(i);
+                    self.unreference(&table, Some(&name));
+                    self.named.retain(|n| {
+                        !(same(&n.table, &table) && con_cols(&n.con).iter().any(|c| same(c, &name)))
+                    });
+                }
+                None if !if_exists => self.notice(
+                    line,
+                    format!("DROP COLUMN of unknown column {table}.{name}; skipped"),
+                ),
+                None => {}
             }
-            None if !if_exists => self.notice(
-                line,
-                format!("DROP COLUMN of unknown column {table}.{name}; skipped"),
-            ),
-            None => {}
         }
     }
 
