@@ -80,6 +80,18 @@ pub struct ConnectorEntry {
     pub settings: std::collections::BTreeMap<String, String>,
 }
 
+/// Where a repo declares what its code reads and writes: entries under `reads`/`writes` keys of
+/// its config files, each naming a table by one of `table`'s keys, kept in the store `stores`
+/// gives for a value of the entry (its type), else in the schema's.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Dataflow {
+    pub config: Vec<String>,
+    pub reads: String,
+    pub writes: String,
+    pub table: Vec<String>,
+    pub stores: Vec<(String, String)>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub layers: Vec<(String, Vec<String>)>,
@@ -92,6 +104,8 @@ pub struct Config {
     pub placeholders: Vec<String>,
     pub tests: Vec<String>,
     pub test_calls: Vec<String>,
+    /// What the code reads and writes, declared in config files.
+    pub dataflow: Option<Dataflow>,
     pub patterns: Vec<Pattern>,
     pub blueprint: Blueprint,
     /// The AI agent `ig view` asks to read the architecture: claude, gemini, codex or ollama.
@@ -123,6 +137,7 @@ impl Default for Config {
                 "**/tests/**/*.sql".into(),
                 "**/*_test.go".into(),
             ],
+            dataflow: None,
             test_calls: vec!["describe".into(), "it".into(), "test".into()],
             patterns: vec![],
             blueprint: Blueprint::default(),
@@ -186,6 +201,30 @@ impl Config {
                 "placeholders" => c.placeholders = strings(v, "placeholders")?,
                 "tests" => c.tests = strings(v, "tests")?,
                 "testCalls" => c.test_calls = strings(v, "testCalls")?,
+                "dataflow" => {
+                    let mut d = Dataflow::default();
+                    for (k, val) in mapping(v, "dataflow")? {
+                        let k = scalar(k);
+                        let path = format!("dataflow.{k}");
+                        match k.as_str() {
+                            "config" => d.config = strings(val, &path)?,
+                            "reads" => d.reads = scalar_string(val, &path)?,
+                            "writes" => d.writes = scalar_string(val, &path)?,
+                            "table" => d.table = strings(val, &path)?,
+                            "stores" => {
+                                for (t, store) in mapping(val, &path)? {
+                                    let at = format!("{path}.{}", scalar(t));
+                                    d.stores.push((scalar(t), scalar_string(store, &at)?));
+                                }
+                            }
+                            _ => bail!("ig.yaml: {path}: unknown key"),
+                        }
+                    }
+                    if d.config.is_empty() || d.table.is_empty() {
+                        bail!("ig.yaml: dataflow: needs config and table");
+                    }
+                    c.dataflow = Some(d);
+                }
                 "patterns" => {
                     for (i, p) in list(v, "patterns")?.iter().enumerate() {
                         let path = format!("patterns[{i}]");
@@ -371,6 +410,20 @@ mod tests {
                 .contains("kind")
         );
         assert!(Config::default().connectors.is_empty());
+    }
+
+    #[test]
+    fn dataflow_reads_its_keys() {
+        let c = Config::parse(
+            "dataflow:\n  config: [\"config/*.yml\"]\n  reads: inputs\n  writes: outputs\n  table: [table, name]\n  stores: { pgsource: postgres }\n",
+        )
+        .unwrap();
+        let d = c.dataflow.unwrap();
+        assert_eq!((d.reads.as_str(), d.writes.as_str()), ("inputs", "outputs"));
+        assert_eq!(d.table, ["table", "name"]);
+        assert_eq!(d.stores, [("pgsource".to_string(), "postgres".to_string())]);
+        assert!(Config::parse("dataflow:\n  reads: inputs\n").is_err());
+        assert!(Config::parse("dataflow:\n  config: [a]\n  table: [t]\n  nope: 1\n").is_err());
     }
 
     #[test]

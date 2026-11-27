@@ -60,8 +60,13 @@ pub const KNOWN: &[Known] = &[
     k("twilio", "Twilio", External, Some("twilio"), &["twilio", "github.com/twilio/twilio-go"]),
 ];
 
-fn by_id(id: &str) -> Option<&'static Known> {
+pub fn by_id(id: &str) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.id == id)
+}
+
+/// The known system drawn with logo `logo`.
+pub fn by_logo(logo: &str) -> Option<&'static Known> {
+    KNOWN.iter().find(|k| k.logo == Some(logo))
 }
 
 /// The databases a schema's tables may be kept in (`for_dialect`'s, and the ORMs').

@@ -151,7 +151,14 @@ pub fn components(
 /// `m` with its code level (`ui`: the components of `components`) and its tables (`db`'s, in
 /// their store), the marks of `.ig/layers` and where everything is drawn; the notices are those
 /// layers', the tables' and the layout's.
-pub fn view(files: &dyn Files, m: &MapFile, g: &Graph, ui: &[Anatomy], db: &Schema) -> View {
+pub fn view(
+    files: &dyn Files,
+    m: &MapFile,
+    g: &Graph,
+    ui: &[Anatomy],
+    db: &Schema,
+    flows: Vec<MapArrow>,
+) -> View {
     let code = code_boxes(m, g, ui);
     let sources = snippets(files, &code.spans);
     let parts = code.parts.into_iter().collect();
@@ -173,6 +180,7 @@ pub fn view(files: &dyn Files, m: &MapFile, g: &Graph, ui: &[Anatomy], db: &Sche
         (m.arrows.iter().cloned())
             .chain(code.arrows)
             .chain(tables.arrows)
+            .chain(flows)
             .collect(),
     );
     // an arrow as written → the arrow drawn for it
@@ -435,7 +443,12 @@ fn build(env: &Env, mode: Mode, connectors: &[&dyn Connector]) -> crate::Result<
     // what is not read now is read only when ig/ is written: no "ig's guess" banner
     m.boxes.iter_mut().for_each(|b| b.needs_reading = false);
     let ui = components(env.files, g, env.frontends, config);
-    let mut v = view(env.files, &m, g, &ui, &built.schema);
+    let tests =
+        ig_core::workspace::globset(&config.tests).unwrap_or_else(|_| globset::GlobSet::empty());
+    let (flows, flow_notices) =
+        super::dataflow::arrows(env.files, config, &tests, g, &m, &built.schema);
+    notices.extend(flow_notices);
+    let mut v = view(env.files, &m, g, &ui, &built.schema, flows);
     notices.extend(built.schema_notices.iter().map(|n| format!("schema: {n}")));
     notices.append(&mut v.notices);
     if let Some(w) = judged {

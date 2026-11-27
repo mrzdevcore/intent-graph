@@ -445,7 +445,7 @@ fn arrow(parent: &str, from: &str, to: &str, kind: ArrowKind, label: Option<Stri
 
 /// The store `db`'s tables are kept in: the database of its dialect, else another SQL
 /// database, else a store the person drew; never a cache, a bucket or a search index.
-fn store<'m>(m: &'m MapFile, db: &Schema) -> Option<&'m MapBox> {
+pub(super) fn store<'m>(m: &'m MapFile, db: &Schema) -> Option<&'m MapBox> {
     let want = externals::for_dialect(db.dialect.as_deref()).id;
     let rank = |b: &MapBox| -> Option<u8> {
         let known = (b.nodes.iter())

@@ -26,19 +26,12 @@ pub fn at(s: &str) -> Option<(usize, &str)> {
 /// The value of each key of `files` (path, YAML text) by its last name, references resolved; a
 /// name two keys share with different values is left out.
 pub fn values(files: &[(&str, &str)]) -> HashMap<String, String> {
-    let mut files: Vec<&(&str, &str)> = files.iter().collect();
-    files.sort_by_key(|f| f.0);
-    let mut tree = BTreeMap::new();
-    for (_, text) in files {
-        if let Ok(v) = serde_yaml_ng::from_str::<Value>(text) {
-            flatten(&v, &mut vec![], &mut tree);
-        }
-    }
     let mut out: HashMap<String, Option<String>> = HashMap::new();
-    for path in tree.keys() {
-        let value = resolve(&tree, path, 0);
-        let Some(name) = path.last() else { continue };
-        out.entry(name.clone())
+    for (path, value) in tree(files) {
+        let Some(name) = path.last().cloned() else {
+            continue;
+        };
+        out.entry(name)
             .and_modify(|v| {
                 if v.as_ref() != Some(&value) {
                     *v = None;
@@ -47,6 +40,22 @@ pub fn values(files: &[(&str, &str)]) -> HashMap<String, String> {
             .or_insert(Some(value));
     }
     out.into_iter().filter_map(|(k, v)| Some((k, v?))).collect()
+}
+
+/// Every scalar key of `files` (path, YAML text) merged in path order, by its key path, its
+/// references resolved.
+pub fn tree(files: &[(&str, &str)]) -> BTreeMap<Vec<String>, String> {
+    let mut files: Vec<&(&str, &str)> = files.iter().collect();
+    files.sort_by_key(|f| f.0);
+    let mut raw = BTreeMap::new();
+    for (_, text) in files {
+        if let Ok(v) = serde_yaml_ng::from_str::<Value>(text) {
+            flatten(&v, &mut vec![], &mut raw);
+        }
+    }
+    (raw.keys())
+        .map(|p| (p.clone(), resolve(&raw, p, 0)))
+        .collect()
 }
 
 /// `text` with each placeholder `values` names replaced by its value.

@@ -17,6 +17,7 @@ changes what ig reads, how it names some things, and which dependencies you forb
 | name the outside systems your code talks to | [`blueprint.systems`](#blueprint) |
 | pick the AI agent for `ig analyse` | [`agent`](#agent) |
 | draw running servers on the map | [`connectors`](#connectors) |
+| draw what the code reads and writes, when config files declare it | [`dataflow`](#dataflow) |
 
 ## What `ig init` writes
 
@@ -244,6 +245,40 @@ connectors:
   - { kind: incus, remote: homelab }               # the instances of `incus list homelab:`
   - { kind: traefik, file: traefik-dynamic.yml }   # routes, from a file in the repo
 ```
+
+Default: none.
+
+### `dataflow`
+
+Where config files declare what the code reads and writes, for code that builds its sources and
+sinks from config rather than in code.
+
+```yaml
+dataflow:
+  config: ["config/*.yml"]           # merged in path order, `${…}` resolved as for `placeholders`
+  reads: inputs                      # the key whose entries a section reads
+  writes: outputs                    # …and writes
+  table: [table, name]               # the entry key naming its table, first found
+  stores: { pgsource: postgres }     # an entry value (its type) → the store its table is in
+```
+
+With this config:
+
+```yaml
+reports:
+  daily:
+    inputs:
+      orders: { type: lakesource, table: shop.sales.orders }
+      customers: { type: pgsource, name: customers }
+    outputs:
+      daily: { type: lakesink, table: shop.reports.daily }
+```
+
+the section `reports.daily` reads `shop.sales.orders` and `customers` and writes
+`shop.reports.daily`. A section belongs to the modules whose string literals hold all its keys
+(`("reports", "daily")`); of those, the ones a job's step runs, when there are. ig draws `reads`
+and `writes` arrows from their boxes and the steps running them to the table, when the schema has
+it, else to its store (by its id or a known database's, like `postgres`).
 
 Default: none.
 
