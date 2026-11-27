@@ -5,6 +5,7 @@ use crate::map::externals;
 use ig_core::config::Config;
 use ig_core::http;
 use ig_core::model::{Edge, Graph, Node, ParseError, Schema, TOOL_VERSION};
+use ig_core::placeholders;
 use ig_core::ports::{FileFacts, Files, LanguageFrontend, PortError, SchemaReader};
 use ig_core::workspace::{self, Layout, Package, SourceFile, WorkspaceInfo};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -255,11 +256,45 @@ fn read_schema(
     paths.sort();
     paths.dedup();
     // ponytail: every source file is read again here; the frontends read them once already
+    let values = placeholder_values(files, config);
     let texts: Vec<(String, String)> = paths
         .into_iter()
-        .filter_map(|p| Some((p.clone(), files.read(&p)?)))
+        .filter_map(|p| {
+            let text = files.read(&p)?;
+            let text = match p.ends_with(".sql") && !values.is_empty() {
+                true => placeholders::fill(&text, &values),
+                false => text,
+            };
+            Some((p, text))
+        })
         .collect();
     reader.read(&texts)
+}
+
+/// The values of the YAML files `placeholders` lists, for the placeholders of SQL files.
+fn placeholder_values(files: &dyn Files, config: &Config) -> HashMap<String, String> {
+    let Ok(globs) = workspace::globset(&config.placeholders) else {
+        return HashMap::new();
+    };
+    if config.placeholders.is_empty() {
+        return HashMap::new();
+    }
+    let listed = |p: &str| globs.is_match(p);
+    let layout = Layout {
+        packages: vec![],
+        keep_root: true,
+        fences: vec![],
+        source: &listed,
+    };
+    let found = files.discover(config, &layout).map_or(vec![], |w| w.files);
+    let texts: Vec<(String, String)> = (found.iter())
+        .filter_map(|f| Some((f.path.clone(), files.read(&f.path)?)))
+        .collect();
+    let texts: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect();
+    placeholders::values(&texts)
 }
 
 /// The database a schema with tables is kept in, when no known database is imported: a system

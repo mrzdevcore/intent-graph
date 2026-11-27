@@ -10,6 +10,7 @@ changes what ig reads, how it names some things, and which dependencies you forb
 |---|---|
 | forbid one part of the code from depending on another | [`layers`](#layers) + [`rules`](#rules) |
 | skip generated or vendored files | [`ignore`](#ignore) |
+| fill the `{placeholders}` of SQL migrations from YAML configs | [`placeholders`](#placeholders) |
 | say which files are tests | [`tests`](#tests-and-testcalls), [`testCalls`](#tests-and-testcalls) |
 | read `.vue` / `.svelte` files, or Nuxt-style auto-imports | [`embedded`](#embedded), [`autoImports`](#autoimports) |
 | turn framework routes into nodes and link HTTP calls to them | [`patterns`](#patterns), [`blueprint`](#blueprint) |
@@ -106,6 +107,26 @@ ignore: ["**/generated/**", "vendor/**", "**/*.pb.go"]
 
 Files ig already skips (`.gitignore`d files, `node_modules`, build output) need no entry. Dotfiles
 match the globs too.
+
+Default: none.
+
+### `placeholders`
+
+YAML files (globs) whose values fill the template placeholders of `.sql` files: `{name}`,
+`${name}` and `{{ name }}`, as a migration runner formats them before running.
+
+```yaml
+placeholders: ["config/*.yml"]
+```
+
+The files merge in path order and their `${…}` references resolve OmegaConf style: `${a.b}` from
+the root, `${.b}` from a sibling. A placeholder takes the value of the key with its name, at any
+depth; a name two keys share with different values stays a placeholder. A reference nothing
+defines stays one too (`shop_${env}` reads `shop_{env}`), so a table's name keeps what
+changes per environment.
+
+Without it, a placeholder is read as part of the name: `{catalog}.{sales_schema}.t` and
+`{catalog}.sales.t` are then two tables.
 
 Default: none.
 

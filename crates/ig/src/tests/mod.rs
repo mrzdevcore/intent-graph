@@ -2,6 +2,7 @@
 
 mod diff;
 mod graph;
+mod schema;
 mod setup;
 mod view;
 

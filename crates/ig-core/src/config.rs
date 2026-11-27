@@ -88,6 +88,8 @@ pub struct Config {
     /// Generated declaration files (globs) listing a framework's auto-imports.
     pub auto_imports: Vec<String>,
     pub ignore: Vec<String>,
+    /// YAML files (globs) whose values fill the template placeholders of SQL files.
+    pub placeholders: Vec<String>,
     pub tests: Vec<String>,
     pub test_calls: Vec<String>,
     pub patterns: Vec<Pattern>,
@@ -108,6 +110,7 @@ impl Default for Config {
             embedded: vec![],
             auto_imports: vec![],
             ignore: vec![],
+            placeholders: vec![],
             tests: vec![
                 "**/*.test.*".into(),
                 "**/*.spec.*".into(),
@@ -180,6 +183,7 @@ impl Config {
                 }
                 "autoImports" => c.auto_imports = strings(v, "autoImports")?,
                 "ignore" => c.ignore = strings(v, "ignore")?,
+                "placeholders" => c.placeholders = strings(v, "placeholders")?,
                 "tests" => c.tests = strings(v, "tests")?,
                 "testCalls" => c.test_calls = strings(v, "testCalls")?,
                 "patterns" => {
@@ -251,9 +255,10 @@ impl Config {
             .collect();
         let b = &self.blueprint;
         format!(
-            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}",
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}",
             self.embedded,
             self.ignore,
+            self.placeholders,
             self.tests,
             self.test_calls,
             pats,

@@ -2,6 +2,11 @@
 
 use super::Hints;
 
+/// The length of the template placeholder at the start of `s`, read as part of a word.
+fn placeholder(s: &str) -> Option<usize> {
+    ig_core::placeholders::at(s).map(|(len, _)| len)
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum K {
     Word,
@@ -160,25 +165,6 @@ pub(super) fn statements(src: &str, hints: &mut Hints) -> Vec<Vec<Tok>> {
         out.push(cur);
     }
     out
-}
-
-/// The length of the template placeholder at the start of `s`, read as part of a word:
-/// `{name}`, `${name}` or Jinja's `{{ name }}`.
-fn placeholder(s: &str) -> Option<usize> {
-    let (open, close) = if s.starts_with("{{") {
-        (2, "}}")
-    } else if s.starts_with("${") {
-        (2, "}")
-    } else if s.starts_with('{') {
-        (1, "}")
-    } else {
-        return None;
-    };
-    let end = open + s[open..].find(close)?;
-    let inner = s[open..end].trim();
-    let ok =
-        !inner.is_empty() && (inner.chars()).all(|c| c.is_alphanumeric() || c == '_' || c == '.');
-    ok.then_some(end + close.len())
 }
 
 /// The `$tag$` opening a dollar-quoted string at the start of `s`.
