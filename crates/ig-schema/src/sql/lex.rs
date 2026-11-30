@@ -2,6 +2,11 @@
 
 use super::Hints;
 
+/// The length of the template placeholder at the start of `s`, read as part of a word.
+fn placeholder(s: &str) -> Option<usize> {
+    ig_core::placeholders::at(s).map(|(len, _)| len)
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum K {
     Word,
@@ -90,7 +95,7 @@ pub(super) fn statements(src: &str, hints: &mut Hints) -> Vec<Vec<Tok>> {
             }
             b'"' | b'`' => {
                 if c == b'`' {
-                    hints.mysql += 1;
+                    hints.backticks += 1;
                 }
                 i += 1;
                 while i < b.len() && (b[i] != c || b.get(i + 1) == Some(&c)) {
@@ -118,9 +123,15 @@ pub(super) fn statements(src: &str, hints: &mut Hints) -> Vec<Vec<Tok>> {
                 }
                 k = K::Num;
             }
-            c if word(c) => {
-                while i < b.len() && word(b[i]) {
-                    i += 1;
+            c if word(c) || src.get(i..).and_then(placeholder).is_some() => {
+                loop {
+                    if let Some(n) = src.get(i..).and_then(placeholder) {
+                        i += n;
+                    } else if i < b.len() && word(b[i]) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
                 }
                 k = K::Word;
             }
@@ -139,6 +150,7 @@ pub(super) fn statements(src: &str, hints: &mut Hints) -> Vec<Vec<Tok>> {
                 let inner = raw.get(1..raw.len().saturating_sub(1)).unwrap_or("");
                 inner.replace(&format!("{q}{q}"), q)
             }
+            K::Word if raw.contains('{') => raw.split_whitespace().collect(),
             _ => raw.to_string(),
         };
         cur.push(Tok {

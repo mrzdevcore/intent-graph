@@ -38,6 +38,7 @@ pub const KNOWN: &[Known] = &[
     k("mongodb", "MongoDB", Store, Some("mongodb"), &["mongodb", "mongoose", "pymongo", "motor", "go.mongodb.org/mongo-driver*"]),
     k("redis", "Redis", Store, Some("redis"), &["redis", "ioredis", "@upstash/redis", "aioredis", "github.com/redis/go-redis*", "github.com/go-redis/redis*"]),
     k("sqlite", "SQLite", Store, Some("sqlite"), &["better-sqlite3", "sqlite3", "aiosqlite", "rusqlite", "github.com/mattn/go-sqlite3", "modernc.org/sqlite"]),
+    k("databricks", "Databricks", Store, Some("databricks"), &["databricks"]),
     k("elasticsearch", "Elasticsearch", Store, Some("elasticsearch"), &["@elastic/elasticsearch", "elasticsearch", "github.com/elastic/go-elasticsearch*"]),
     k("prisma", "Database (Prisma)", Store, Some("prisma"), &["@prisma/client"]),
     k("drizzle", "Database (Drizzle)", Store, None, &["drizzle-orm"]),
@@ -59,14 +60,27 @@ pub const KNOWN: &[Known] = &[
     k("twilio", "Twilio", External, Some("twilio"), &["twilio", "github.com/twilio/twilio-go"]),
 ];
 
-fn by_id(id: &str) -> Option<&'static Known> {
+pub fn by_id(id: &str) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.id == id)
+}
+
+/// The known system drawn with logo `logo`.
+pub fn by_logo(logo: &str) -> Option<&'static Known> {
+    KNOWN.iter().find(|k| k.logo == Some(logo))
 }
 
 /// The databases a schema's tables may be kept in (`for_dialect`'s, and the ORMs').
 pub fn relational(id: &str) -> bool {
     [
-        "postgres", "mysql", "sqlite", "mongodb", "prisma", "drizzle", "supabase", "database",
+        "postgres",
+        "mysql",
+        "sqlite",
+        "databricks",
+        "mongodb",
+        "prisma",
+        "drizzle",
+        "supabase",
+        "database",
     ]
     .contains(&id)
 }
@@ -77,6 +91,7 @@ pub fn for_dialect(dialect: Option<&str>) -> &'static Known {
         Some("postgresql") => "postgres",
         Some("mysql") => "mysql",
         Some("sqlite") => "sqlite",
+        Some("databricks") => "databricks",
         Some("mongodb") => "mongodb",
         _ => "database",
     };

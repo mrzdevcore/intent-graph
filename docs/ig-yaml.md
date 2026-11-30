@@ -10,12 +10,14 @@ changes what ig reads, how it names some things, and which dependencies you forb
 |---|---|
 | forbid one part of the code from depending on another | [`layers`](#layers) + [`rules`](#rules) |
 | skip generated or vendored files | [`ignore`](#ignore) |
+| fill the `{placeholders}` of SQL migrations from YAML configs | [`placeholders`](#placeholders) |
 | say which files are tests | [`tests`](#tests-and-testcalls), [`testCalls`](#tests-and-testcalls) |
 | read `.vue` / `.svelte` files, or Nuxt-style auto-imports | [`embedded`](#embedded), [`autoImports`](#autoimports) |
 | turn framework routes into nodes and link HTTP calls to them | [`patterns`](#patterns), [`blueprint`](#blueprint) |
 | name the outside systems your code talks to | [`blueprint.systems`](#blueprint) |
 | pick the AI agent for `ig analyse` | [`agent`](#agent) |
 | draw running servers on the map | [`connectors`](#connectors) |
+| draw what the code reads and writes, when config files declare it | [`dataflow`](#dataflow) |
 
 ## What `ig init` writes
 
@@ -109,6 +111,26 @@ match the globs too.
 
 Default: none.
 
+### `placeholders`
+
+YAML files (globs) whose values fill the template placeholders of `.sql` files: `{name}`,
+`${name}` and `{{ name }}`, as a migration runner formats them before running.
+
+```yaml
+placeholders: ["config/*.yml"]
+```
+
+The files merge in path order and their `${…}` references resolve OmegaConf style: `${a.b}` from
+the root, `${.b}` from a sibling. A placeholder takes the value of the key with its name, at any
+depth; a name two keys share with different values stays a placeholder. A reference nothing
+defines stays one too (`shop_${env}` reads `shop_{env}`), so a table's name keeps what
+changes per environment.
+
+Without it, a placeholder is read as part of the name: `{catalog}.{sales_schema}.t` and
+`{catalog}.sales.t` are then two tables.
+
+Default: none.
+
 ### `tests` and `testCalls`
 
 Which files are tests, and which calls declare a test in TypeScript/JavaScript.
@@ -125,7 +147,7 @@ Defaults:
 
 ```yaml
 tests: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/test_*.py", "**/*_test.py",
-        "**/conftest.py", "**/tests.rs", "**/tests/**/*.rs", "**/*_test.go"]
+        "**/conftest.py", "**/tests.rs", "**/tests/**/*.rs", "**/tests/**/*.sql", "**/*_test.go"]
 testCalls: [describe, it, test]
 ```
 
@@ -223,6 +245,40 @@ connectors:
   - { kind: incus, remote: homelab }               # the instances of `incus list homelab:`
   - { kind: traefik, file: traefik-dynamic.yml }   # routes, from a file in the repo
 ```
+
+Default: none.
+
+### `dataflow`
+
+Where config files declare what the code reads and writes, for code that builds its sources and
+sinks from config rather than in code.
+
+```yaml
+dataflow:
+  config: ["config/*.yml"]           # merged in path order, `${…}` resolved as for `placeholders`
+  reads: inputs                      # the key whose entries a section reads
+  writes: outputs                    # …and writes
+  table: [table, name]               # the entry key naming its table, first found
+  stores: { pgsource: postgres }     # an entry value (its type) → the store its table is in
+```
+
+With this config:
+
+```yaml
+reports:
+  daily:
+    inputs:
+      orders: { type: lakesource, table: shop.sales.orders }
+      customers: { type: pgsource, name: customers }
+    outputs:
+      daily: { type: lakesink, table: shop.reports.daily }
+```
+
+the section `reports.daily` reads `shop.sales.orders` and `customers` and writes
+`shop.reports.daily`. A section belongs to the modules whose string literals hold all its keys
+(`("reports", "daily")`); of those, the ones a job's step runs, when there are. ig draws `reads`
+and `writes` arrows from their boxes and the steps running them to the table, when the schema has
+it, else to its store (by its id or a known database's, like `postgres`).
 
 Default: none.
 

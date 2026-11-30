@@ -386,3 +386,30 @@ fn migrations_in_a_down_folder_are_down_migrations() {
     ));
     assert!(!crate::sql::is_down("db/downtime/V2__x.sql"));
 }
+
+#[test]
+fn template_placeholders_are_part_of_a_name() {
+    let (s, notices) = schema(&[(
+        "migrations/101_orders.sql",
+        "CREATE TABLE IF NOT EXISTS {catalog}.sales.orders (\n\
+           region STRING NOT NULL COMMENT 'Region, e.g. {region}.',\n\
+           amount DECIMAL(19,6)\n\
+         ) USING DELTA PARTITIONED BY (region) TBLPROPERTIES ('delta.feature.x' = 'supported');\n\
+         ALTER TABLE {catalog}.sales.orders RENAME COLUMN amount TO total;\n\
+         ALTER TABLE {catalog}.sales.orders ADD COLUMNS (`currency` STRING, note STRING);\n\
+         ALTER TABLE {catalog}.sales.orders DROP COLUMNS (note);\n\
+         ALTER TABLE {catalog}.sales.orders CHANGE COLUMN currency COMMENT \"ISO code.\";\n\
+         CREATE TABLE {{ catalog }}.${reports_schema}.daily_{env} (id INT);\n",
+    )]);
+    assert!(notices.is_empty(), "{notices:?}");
+    assert_eq!(s.dialect.as_deref(), Some("databricks"));
+    assert_eq!(
+        names(&s),
+        [
+            "{catalog}.sales.orders",
+            "{{catalog}}.${reports_schema}.daily_{env}"
+        ]
+    );
+    let t = table(&s, "{catalog}.sales.orders");
+    assert_eq!(cols(t), ["region", "total", "currency"]);
+}

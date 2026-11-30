@@ -1,6 +1,7 @@
 //! SQL DDL and migrations: `CREATE`/`ALTER`/`DROP` of tables and views, applied file by file in
-//! natural path order so the last migration's state wins. Postgres first; MySQL and SQLite
-//! syntax tolerated. Every other statement is skipped.
+//! natural path order so the last migration's state wins. Postgres first; MySQL, SQLite and
+//! Databricks syntax tolerated, and a name may hold template placeholders (`{catalog}.sales.t`).
+//! Every other statement is skipped.
 
 mod alter;
 mod column;
@@ -24,19 +25,30 @@ struct Hints {
     pg: u32,
     mysql: u32,
     sqlite: u32,
+    databricks: u32,
+    /// MySQL's quotes, and Databricks' too: a MySQL vote only without a Databricks one.
+    backticks: u32,
 }
 
 impl Hints {
     fn dialect(&self) -> Option<String> {
-        let best = self.pg.max(self.mysql).max(self.sqlite);
+        let mysql = self.mysql
+            + if self.databricks == 0 {
+                self.backticks
+            } else {
+                0
+            };
+        let best = (self.pg.max(mysql).max(self.sqlite)).max(self.databricks);
         let name = if best == 0 {
             return None;
         } else if self.pg == best {
             "postgresql"
-        } else if self.mysql == best {
+        } else if mysql == best {
             "mysql"
-        } else {
+        } else if self.sqlite == best {
             "sqlite"
+        } else {
+            "databricks"
         };
         Some(name.into())
     }
@@ -53,6 +65,8 @@ impl Hints {
         ];
         if ty.ends_with("[]") || pg.contains(&ty) {
             self.pg += 1;
+        } else if ty == "string" {
+            self.databricks += 1;
         }
     }
 }
@@ -185,6 +199,8 @@ impl Db<'_> {
                 self.hints.mysql += 1;
             } else if tok.is("ROWID") {
                 self.hints.sqlite += 1;
+            } else if tok.is("DELTA") || tok.is("TBLPROPERTIES") {
+                self.hints.databricks += 1;
             }
         }
         self.named.retain(|n| !same(&n.table, &t.name));
