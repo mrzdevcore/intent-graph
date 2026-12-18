@@ -133,6 +133,30 @@ fn callees() {
 }
 
 #[test]
+fn calls_through_an_annotated_return_type() {
+    let f = run(
+        "a.ts",
+        "import { type Store } from 'lib';\nconst store = (): Store => make();\nfunction other(): Store { return make() }\nfunction f() { store().clear(); other().drop(); }\n",
+    );
+    let c: Vec<String> = f
+        .refs
+        .iter()
+        .map(|r| format!("{} {:?}", r.from, r.callee))
+        .collect();
+    assert!(!c.iter().any(|x| x.contains("Guess")), "guessed in {c:#?}");
+    assert!(
+        c.iter()
+            .any(|x| x.contains(r#"Typed(Import("lib", Named("Store")), "clear")"#)),
+        "{c:#?}"
+    );
+    assert!(
+        c.iter()
+            .any(|x| x.contains(r#"Typed(Import("lib", Named("Store")), "drop")"#)),
+        "{c:#?}"
+    );
+}
+
+#[test]
 fn marks_calls_in_loops() {
     let f = run(
         "a.ts",

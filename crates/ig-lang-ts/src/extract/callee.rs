@@ -25,6 +25,16 @@ impl<'s, 'a> Extractor<'s, 'a> {
                     .and_then(|r| self.scoping.get_reference(r).symbol_id())?;
                 self.typed.get(&s).cloned()
             }
+            Expression::CallExpression(c) => match c.callee.get_inner_expression() {
+                Expression::Identifier(id) => {
+                    let s = id
+                        .reference_id
+                        .get()
+                        .and_then(|r| self.scoping.get_reference(r).symbol_id())?;
+                    self.returns.get(&s).cloned()
+                }
+                _ => None,
+            },
             Expression::StaticMemberExpression(m)
                 if matches!(
                     m.object.get_inner_expression(),
