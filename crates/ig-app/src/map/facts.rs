@@ -197,7 +197,11 @@ pub fn facts(ws: &WorkspaceInfo, g: &Graph, cfg: &Config) -> Vec<FactBox> {
             .filter(|f| f.package == i)
             .map(|f| f.path.as_str())
             .collect();
-        container(&mut out, &id_of[k], &p.name, &p.dir, &files, &modules);
+        let nested =
+            p.dir != "." && (ws.packages.iter()).any(|o| o.dir.starts_with(&format!("{}/", p.dir)));
+        container(
+            &mut out, &id_of[k], &p.name, &p.dir, &files, &modules, nested,
+        );
     }
     for (k, (name, pkgs_of)) in cfg.blueprint.systems.iter().enumerate() {
         let node = format!("system:{name}");
@@ -242,7 +246,7 @@ pub fn facts(ws: &WorkspaceInfo, g: &Graph, cfg: &Config) -> Vec<FactBox> {
             guess: g,
         });
     }
-    group::group_containers(&mut out);
+    group::group_containers(&mut out, g);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     out
 }
@@ -274,6 +278,7 @@ fn container(
     dir: &str,
     files: &[&str],
     modules: &[&str],
+    nested: bool,
 ) {
     let id = id.to_string();
     let base = if dir == "." {
@@ -317,11 +322,23 @@ fn container(
         id: id.clone(),
         parent: Some("system".into()),
         level: Level::Container,
-        made_of: vec![if base.is_empty() {
-            "**".into()
+        made_of: if nested {
+            // packages inside its folder are not its: only its own files and folders
+            let mut own: Vec<String> = (files.iter())
+                .filter_map(|f| f.strip_prefix(&base))
+                .map(|r| match r.split_once('/') {
+                    Some((d, _)) => format!("{base}{d}/**"),
+                    None => format!("{base}*"),
+                })
+                .collect();
+            own.sort();
+            own.dedup();
+            own
+        } else if base.is_empty() {
+            vec!["**".into()]
         } else {
-            format!("{base}**")
-        }],
+            vec![format!("{base}**")]
+        },
         package: Some(name.into()),
         files: files.len() as u32,
         nodes: pkg_nodes,

@@ -78,6 +78,14 @@ impl<'s, 'a> Visit<'a> for Extractor<'s, 'a> {
                 if let (Some(sym), Some(t)) = (b.symbol_id.get(), t) {
                     self.typed.insert(sym, t);
                 }
+                let ret = match d.init.as_ref().map(|e| e.get_inner_expression()) {
+                    Some(Expression::ArrowFunctionExpression(a)) => a.return_type.as_deref(),
+                    Some(Expression::FunctionExpression(f)) => f.return_type.as_deref(),
+                    _ => None,
+                };
+                if let (Some(sym), Some(t)) = (b.symbol_id.get(), self.annotation_type(ret)) {
+                    self.returns.insert(sym, t);
+                }
             }
         }
         {
@@ -120,6 +128,13 @@ impl<'s, 'a> Visit<'a> for Extractor<'s, 'a> {
             self.this_ctx.push(None);
         }
         self.fn_depth += 1;
+        // shortcut: a function declared below its first call is not known yet there, so that call stays a guess.
+        if let (Some(sym), Some(t)) = (
+            it.id.as_ref().and_then(|i| i.symbol_id.get()),
+            self.annotation_type(it.return_type.as_deref()),
+        ) {
+            self.returns.insert(sym, t);
+        }
         let decl = it.is_declaration() && it.body.is_some() && !it.declare;
         if decl {
             let anchor = self.take_export_span(it.span);
