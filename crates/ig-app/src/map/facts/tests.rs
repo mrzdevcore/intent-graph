@@ -291,14 +291,108 @@ fn containers_past_twelve_are_grouped() {
         .filter(|x| x.parent.as_deref() == Some("packages"))
         .collect();
     assert_eq!(kids.len(), 12);
-    assert!(kids.iter().all(|k| k.level == Level::Component));
+    // nothing links them: the smallest two go to `other`, which holds them
+    let other = get(&b, "packages-other");
+    assert_eq!(other.guess.title, "Other (2 containers)");
+    assert!(
+        kids.iter()
+            .all(|k| k.level == Level::Component || k.id == other.id)
+    );
     assert_eq!(kids.iter().map(|k| k.files).sum::<u32>(), 13);
     assert_eq!(get(&b, "packages/p1").made_of, ["packages/p1/**"]);
-    // every box's parent exists, and the levels nest
+    nests(&b);
+}
+
+/// Every box's parent exists, and the levels nest (a group may sit in a group of its level).
+fn nests(b: &[FactBox]) {
     for x in b.iter().filter(|x| x.level != Level::System) {
-        let p = get(&b, x.parent.as_deref().unwrap());
-        assert!(p.level < x.level, "{} under {}", x.id, p.id);
+        let p = get(b, x.parent.as_deref().unwrap());
+        let group_in_group = p.guess.kind == BoxKind::Group && p.level == x.level;
+        assert!(
+            p.level < x.level || group_in_group,
+            "{} under {}",
+            x.id,
+            p.id
+        );
     }
+}
+
+/// 26 packages under `packages/`: five stars p01..p20 (p02..p04 use p01, p06..p08 use p05…),
+/// and p21..p26 that use nothing.
+#[test]
+fn a_crowded_group_is_clustered_by_what_uses_what() {
+    let paths: Vec<(String, String, Vec<String>)> = (1..=26)
+        .map(|i| (format!("p{i:02}"), format!("packages/p{i:02}")))
+        .map(|(n, d)| (n.clone(), d.clone(), vec![format!("{d}/src/{n}.ts")]))
+        .collect();
+    let pkgs: Vec<(&str, &str, Vec<&str>)> = paths
+        .iter()
+        .map(|(n, d, f)| {
+            (
+                n.as_str(),
+                d.as_str(),
+                f.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    let pkgs: Vec<(&str, &str, &[&str])> = pkgs
+        .iter()
+        .map(|(n, d, f)| (*n, *d, f.as_slice()))
+        .collect();
+    let (ws, mut g) = repo(&pkgs);
+    let star = |i: u32| (i - 1) / 4;
+    for u in (1..=20).filter(|u| (u - 1) % 4 != 0) {
+        let hub = star(u) * 4 + 1;
+        g.edges.push(ig_core::model::Edge {
+            from: format!("packages/p{u:02}/src/p{u:02}.ts#f"),
+            to: format!("packages/p{hub:02}/src/p{hub:02}.ts"),
+            kind: "imports".into(),
+            confidence: "resolved".into(),
+            file: format!("packages/p{u:02}/src/p{u:02}.ts"),
+            line: 1,
+            namespace: false,
+            reexport: false,
+            in_loop: false,
+        });
+    }
+    let b = facts(&ws, &g, &Config::default());
+    let kids = |p: &str| -> Vec<&FactBox> {
+        b.iter()
+            .filter(|x| x.parent.as_deref() == Some(p))
+            .collect()
+    };
+    let top = kids("packages");
+    assert_eq!(top.len(), 12);
+    // 20 linked packages in 11 clusters or packages, none mixing two stars
+    let mut seen = 0;
+    for t in top.iter().filter(|t| t.id != "packages-other") {
+        let members: Vec<u32> = match kids(&t.id).as_slice() {
+            [] => vec![t.id.trim_start_matches("packages/p").parse().unwrap()],
+            ks => ks
+                .iter()
+                .map(|k| k.id.rsplit("/p").next().unwrap().parse().unwrap())
+                .collect(),
+        };
+        assert!(
+            members.iter().all(|&m| m <= 20),
+            "{} holds an unlinked package",
+            t.id
+        );
+        assert!(
+            members.iter().all(|&m| star(m) == star(members[0])),
+            "{} mixes stars",
+            t.id
+        );
+        seen += members.len();
+    }
+    assert_eq!(seen, 20);
+    // a cluster is named after the member the others use
+    assert!(get(&b, "p01-group").guess.title.starts_with("P01 & "));
+    assert_eq!(
+        get(&b, "packages-other").guess.title,
+        "Other (6 containers)"
+    );
+    nests(&b);
 }
 
 #[test]
@@ -370,4 +464,22 @@ fn every_kind_has_a_role() {
     assert_eq!(BoxKind::Model.role(), Role::Run);
     assert_eq!(BoxKind::Agent.role(), Role::Design);
     assert!(BoxKind::Folder.code_level() && BoxKind::Component.code_level());
+}
+
+#[test]
+fn a_package_holding_packages_claims_only_its_own_files() {
+    let (ws, g) = repo(&[
+        (
+            "ctx",
+            "shared/ctx",
+            &["shared/ctx/setup.ts", "shared/ctx/lib/a.ts"],
+        ),
+        ("cart", "shared/ctx/cart", &["shared/ctx/cart/src/a.ts"]),
+    ]);
+    let b = facts(&ws, &g, &Config::default());
+    assert_eq!(
+        get(&b, "ctx").made_of,
+        ["shared/ctx/*", "shared/ctx/lib/**"]
+    );
+    assert_eq!(get(&b, "cart").made_of, ["shared/ctx/cart/**"]);
 }

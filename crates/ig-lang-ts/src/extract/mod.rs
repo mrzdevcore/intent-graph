@@ -234,6 +234,8 @@ struct Extractor<'s, 'a> {
     url_consts: HashMap<String, String>,
     /// Declared or constructed types of variables and parameters.
     typed: HashMap<SymbolId, Pending>,
+    /// Annotated return types of local functions, so `f().m()` resolves through `f`'s type.
+    returns: HashMap<SymbolId, Pending>,
     url_callees: HashMap<String, u32>,
     /// class node id → field name → type
     fields: HashMap<String, HashMap<String, Pending>>,
@@ -345,6 +347,7 @@ pub fn extract(input: &FileInput, resolve: &dyn Fn(&str) -> Option<String>) -> F
         url_vars: HashMap::new(),
         url_consts: HashMap::new(),
         typed: HashMap::new(),
+        returns: HashMap::new(),
         url_callees: HashMap::new(),
         fields: HashMap::new(),
         http: vec![],
