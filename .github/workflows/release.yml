@@ -14,13 +14,13 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: macos-15, target: aarch64-apple-darwin }
-          - { os: macos-15, target: x86_64-apple-darwin }
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          # both macOS targets on one runner: macOS runners are scarce, x86_64 cross-compiles on arm64
+          - { os: macos-15, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: ubuntu-24.04, targets: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-gnu }
           # static binaries, no glibc needed: Alpine and other musl distros
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: ubuntu-24.04, targets: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-musl }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -32,28 +32,30 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: viewer/pnpm-lock.yaml
-      - run: rustup target add ${{ matrix.target }}
+      - run: rustup target add ${{ matrix.targets }}
       # musl-gcc compiles the tree-sitter C sources for the musl targets
-      - if: endsWith(matrix.target, '-musl')
+      - if: endsWith(matrix.targets, '-musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: make viewer
-      - run: cargo build --release --locked -p intent-graph --target ${{ matrix.target }}
-      - name: Package
+      - name: Build and package
         shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
             echo "tag $GITHUB_REF_NAME does not match Cargo.toml $version"; exit 1
           fi
-          name="ig-$version-${{ matrix.target }}"
-          mkdir "$name"
-          cp "target/${{ matrix.target }}/release/ig" LICENSE README.md "$name/"
-          if [ -f crates/ig/assets/ig-map.5 ]; then cp crates/ig/assets/ig-map.5 "$name/"; fi
-          tar -C "$name" -czf "$name.tar.gz" .
-          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          for target in ${{ matrix.targets }}; do
+            cargo build --release --locked -p intent-graph --target "$target"
+            name="ig-$version-$target"
+            mkdir "$name"
+            cp "target/$target/release/ig" LICENSE README.md "$name/"
+            if [ -f crates/ig/assets/ig-map.5 ]; then cp crates/ig/assets/ig-map.5 "$name/"; fi
+            tar -C "$name" -czf "$name.tar.gz" .
+            shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
+          name: build-${{ strategy.job-index }}
           path: ig-*.tar.gz*
 
   # published only once Developer ID signing and notarization pass; until then a manual run builds it
