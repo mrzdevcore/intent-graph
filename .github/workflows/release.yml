@@ -18,6 +18,9 @@ jobs:
           - { os: macos-26, target: x86_64-apple-darwin }
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          # static binaries, no glibc needed: Alpine and other musl distros
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +33,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: viewer/pnpm-lock.yaml
       - run: rustup target add ${{ matrix.target }}
+      # musl-gcc compiles the tree-sitter C sources for the musl targets
+      - if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: make viewer
       - run: cargo build --release --locked -p intent-graph --target ${{ matrix.target }}
       - name: Package

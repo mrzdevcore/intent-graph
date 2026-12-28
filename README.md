@@ -46,6 +46,8 @@ Both sides are built from a temporary checkout, so ig never touches your branche
 brew install mrzdevcore/tap/ig
 ```
 
+**Prebuilt binary**: each [release](https://github.com/mrzdevcore/intent-graph/releases) ships `ig-<version>-<target>.tar.gz` with its `.sha256`. On Linux, the `-linux-musl` builds are static and run anywhere, Alpine included; the `-linux-gnu` builds need glibc 2.39 or newer.
+
 **From source** (needs Rust, node and pnpm):
 
 ```sh
